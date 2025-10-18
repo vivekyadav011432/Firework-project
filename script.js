@@ -1,26 +1,17 @@
 'use strict';
 console.clear();
 
-// This is a prime example of what starts out as a simple project
-// and snowballs way beyond its intended size. It's a little clunky
-// reading/working on this single file, but here it is anyways :)
-
 const IS_MOBILE = window.innerWidth <= 640;
 const IS_DESKTOP = window.innerWidth > 800;
 const IS_HEADER = IS_DESKTOP && window.innerHeight < 300;
-// Detect high end devices. This will be a moving target.
 const IS_HIGH_END_DEVICE = (() => {
 	const hwConcurrency = navigator.hardwareConcurrency;
 	if (!hwConcurrency) {
 		return false;
 	}
-	// Large screens indicate a full size computer, which often have hyper threading these days.
-	// So a quad core desktop machine has 8 cores. We'll place a higher min threshold there.
 	const minCount = window.innerWidth <= 1024 ? 4 : 8;
 	return hwConcurrency >= minCount;
 })();
-// Prevent canvases from getting too large on ridiculous screen sizes.
-// 8K - can restrict this if needed
 const MAX_WIDTH = 7680;
 const MAX_HEIGHT = 4320;
 const GRAVITY = 0.9; // Acceleration in px/s
@@ -32,11 +23,8 @@ function getDefaultScaleFactor() {
 	return 1;
 }
 
-// Width/height values that take scale into account.
-// USE THESE FOR DRAWING POSITIONS
 let stageW, stageH;
 
-// All quality globals will be overwritten and updated via `configDidUpdate`.
 let quality = 1;
 let isLowQuality = false;
 let isNormalQuality = true;
@@ -59,13 +47,11 @@ const COLOR = {
 	White: '#ffffff'
 };
 
-// Special invisible color (not rendered, and therefore not in COLOR map)
 const INVISIBLE = '_INVISIBLE_';
 
 const PI_2 = Math.PI * 2;
 const PI_HALF = Math.PI * 0.5;
 
-// Stage.disableHighDPI = true;
 const trailsStage = new Stage('trails-canvas');
 const mainStage = new Stage('main-canvas');
 const stages = [
@@ -75,18 +61,14 @@ const stages = [
 
 
 
-// Fullscreen helpers, using Fscreen for prefixes.
 function fullscreenEnabled() {
 	return fscreen.fullscreenEnabled;
 }
 
-// Note that fullscreen state is synced to store, and the store should be the source
-// of truth for whether the app is in fullscreen mode or not.
 function isFullscreen() {
 	return !!fscreen.fullscreenElement;
 }
 
-// Attempt to toggle fullscreen mode.
 function toggleFullscreen() {
 	if (fullscreenEnabled()) {
 		if (isFullscreen()) {
@@ -97,16 +79,10 @@ function toggleFullscreen() {
 	}
 }
 
-// Sync fullscreen changes with store. An event listener is necessary because the user can
-// toggle fullscreen mode directly through the browser, and we want to react to that.
 fscreen.addEventListener('fullscreenchange', () => {
 	store.setState({ fullscreen: isFullscreen() });
 });
 
-
-
-
-// Simple state container; the source of truth.
 const store = {
 	_listeners: new Set(),
 	_dispatch(prevState) {
@@ -114,14 +90,11 @@ const store = {
 	},
 	
 	state: {
-		// will be unpaused in init()
 		paused: true,
 		soundEnabled: false,
 		menuOpen: false,
 		openHelpTopic: null,
 		fullscreen: isFullscreen(),
-		// Note that config values used for <select>s must be strings, unless manually converting values to strings
-		// at render time, and parsing on change.
 		config: {
 			quality: String(IS_HIGH_END_DEVICE ? QUALITY_HIGH : QUALITY_NORMAL), // will be mirrored to a global variable named `quality` in `configDidUpdate`, for perf.
 			shell: 'Random',
@@ -151,8 +124,6 @@ const store = {
 		return () => this._listeners.remove(listener);
 	},
 	
-	// Load / persist select state to localStorage
-	// Mutates state because `store.load()` should only be called once immediately after store is created, before any subscriptions.
 	load() {
 		const serializedData = localStorage.getItem('cm_fireworks_data');
 		if (serializedData) {
@@ -179,10 +150,8 @@ const store = {
 			}
 			console.log(`Loaded config (schema version ${schemaVersion})`);
 		}
-		// Deprecated data format. Checked with care (it's not namespaced).
 		else if (localStorage.getItem('schemaVersion') === '1') {
 			let size;
-			// Attempt to parse data, ignoring if there is an error.
 			try {
 				const sizeRaw = localStorage.getItem('configSize');
 				size = typeof sizeRaw === 'string' && JSON.parse(sizeRaw);
@@ -192,7 +161,6 @@ const store = {
 				console.error(e);
 				return;
 			}
-			// Only restore validated values
 			const sizeInt = parseInt(size, 10);
 			if (sizeInt >= 0 && sizeInt <= 4) {
 				this.state.config.size = String(sizeInt);
@@ -260,8 +228,6 @@ function updateConfig(nextConfig) {
 	
 	configDidUpdate();
 }
-
-// Map config to various properties & apply side effects
 function configDidUpdate() {
 	const config = store.state.config;
 	
@@ -281,22 +247,17 @@ function configDidUpdate() {
 // -----------
 
 const isRunning = (state=store.state) => !state.paused && !state.menuOpen;
-// Whether user has enabled sound.
+
 const soundEnabledSelector = (state=store.state) => state.soundEnabled;
-// Whether any sounds are allowed, taking into account multiple factors.
+
 const canPlaySoundSelector = (state=store.state) => isRunning(state) && soundEnabledSelector(state);
-// Convert quality to number.
 const qualitySelector = () => +store.state.config.quality;
 const shellNameSelector = () => store.state.config.shell;
-// Convert shell size to number.
 const shellSizeSelector = () => +store.state.config.size;
 const finaleSelector = () => store.state.config.finale;
 const skyLightingSelector = () => +store.state.config.skyLighting;
 const scaleFactorSelector = () => store.state.config.scaleFactor;
 
-
-
-// Help Content
 const helpContent = {
 	shellType: {
 		header: 'Shell Type',
@@ -353,8 +314,6 @@ const nodeKeyToHelpKey = {
 	longExposureLabel: 'longExposure'
 };
 
-
-// Render app UI / keep in sync with state
 const appNodes = {
 	stageContainer: '.stage-container',
 	canvasContainer: '.canvas-container',
@@ -395,18 +354,13 @@ const appNodes = {
 	helpModalBody: '.help-modal__body',
 	helpModalCloseBtn: '.help-modal__close-btn'
 };
-
-// Convert appNodes selectors to dom nodes
 Object.keys(appNodes).forEach(key => {
 	appNodes[key] = document.querySelector(appNodes[key]);
 });
-
-// Remove fullscreen control if not supported.
 if (!fullscreenEnabled()) {
 	appNodes.fullscreenFormOption.classList.add('remove');
 }
 
-// First render is called in init()
 function renderApp(state) {
 	const pauseBtnIcon = `#icon-${state.paused ? 'play' : 'pause'}`;
 	const soundBtnIcon = `#icon-sound-${soundEnabledSelector() ? 'on' : 'off'}`;
@@ -440,8 +394,6 @@ function renderApp(state) {
 }
 
 store.subscribe(renderApp);
-
-// Perform side effects on state changes
 function handleStateChange(state, prevState) {
 	const canPlaySound = canPlaySoundSelector(state);
 	const canPlaySoundPrev = canPlaySoundSelector(prevState);
@@ -504,19 +456,13 @@ appNodes.helpModalOverlay.addEventListener('click', () => {
 	store.setState({ openHelpTopic: null });
 });
 
-
-
-// Constant derivations
 const COLOR_NAMES = Object.keys(COLOR);
 const COLOR_CODES = COLOR_NAMES.map(colorName => COLOR[colorName]);
-// Invisible stars need an indentifier, even through they won't be rendered - physics still apply.
 const COLOR_CODES_W_INVIS = [...COLOR_CODES, INVISIBLE];
-// Map of color codes to their index in the array. Useful for quickly determining if a color has already been updated in a loop.
 const COLOR_CODE_INDEXES = COLOR_CODES_W_INVIS.reduce((obj, code, i) => {
 	obj[code] = i;
 	return obj;
 }, {});
-// Tuples is a map keys by color codes (hex) with values of { r, g, b } tuples (still just objects).
 const COLOR_TUPLES = {};
 COLOR_CODES.forEach(hex => {
 	COLOR_TUPLES[hex] = {
@@ -525,13 +471,10 @@ COLOR_CODES.forEach(hex => {
 		b: parseInt(hex.substr(5, 2), 16),
 	};
 });
-
-// Get a random color.
 function randomColorSimple() {
 	return COLOR_CODES[Math.random() * COLOR_CODES.length | 0];
 }
 
-// Get a random color, with some customization options available.
 let lastColor;
 function randomColor(options) {
 	const notSame = options && options.notSame;
@@ -539,7 +482,6 @@ function randomColor(options) {
 	const limitWhite = options && options.limitWhite;
 	let color = randomColorSimple();
 	
-	// limit the amount of white chosen randomly
 	if (limitWhite && color === COLOR.White && Math.random() < 0.6) {
 		color = randomColorSimple();
 	}
@@ -564,12 +506,10 @@ function whiteOrGold() {
 }
 
 
-// Shell helpers
 function makePistilColor(shellColor) {
 	return (shellColor === COLOR.White || shellColor === COLOR.Gold) ? randomColor({ notColor: shellColor }) : whiteOrGold();
 }
 
-// Unique shell types
 const crysanthemumShell = (size=1) => {
 	const glitter = Math.random() < 0.25;
 	const singleColor = Math.random() < 0.72;
@@ -598,21 +538,14 @@ const crysanthemumShell = (size=1) => {
 
 
 const ghostShell = (size=1) => {
-	// Extend crysanthemum shell
 	const shell = crysanthemumShell(size);
-	// Ghost effect can be fast, so extend star life
 	shell.starLife *= 1.5;
-	// Ensure we always have a single color other than white
 	let ghostColor = randomColor({ notColor: COLOR.White });
-	// Always use streamers, and sometimes a pistil
 	shell.streamers = true;
 	const pistil = Math.random() < 0.42;
 	const pistilColor = pistil && makePistilColor(ghostColor);
-	// Ghost effect - transition from invisible to chosen color
 	shell.color = INVISIBLE;
 	shell.secondColor = ghostColor;
-	// We don't want glitter to be spewed by invisible stars, and we don't currently
-	// have a way to transition glitter state. So we'll disable it.
 	shell.glitter = '';
 	
 	return shell;
@@ -766,9 +699,6 @@ function shellFromConfig(size) {
 	return shellTypes[shellNameSelector()](size);
 }
 
-// Get a random shell, not including processing intensive varients
-// Note this is only random when "Random" shell is selected in config.
-// Also, this does not create the shell, only returns the factory function.
 const fastShellBlacklist = ['Falling Leaves', 'Floral', 'Willow'];
 function randomFastShell() {
 	const isRandom = shellNameSelector() === 'Random';
@@ -836,14 +766,10 @@ function init() {
 		[0.5, 0.62, 0.75, 0.9, 1.0, 1.5, 2.0]
 		.map(value => ({ value: value.toFixed(2), label: `${value*100}%` }))
 	);
-	
-	// Begin simulation
 	togglePause(false);
 	
-	// initial render
 	renderApp(store.state);
 	
-	// Apply initial config
 	configDidUpdate();
 }
 
